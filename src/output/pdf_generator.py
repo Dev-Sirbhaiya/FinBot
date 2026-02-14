@@ -1,0 +1,449 @@
+"""
+PDF Generator - Creates professional investment memo PDFs using ReportLab.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+from xml.sax.saxutils import escape as _xml_escape
+
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import inch
+from reportlab.platypus import (
+    Image,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class PDFGenerator:
+    """Generates professional PDF investment memos from memo data."""
+
+    def __init__(self):
+        self.styles = getSampleStyleSheet()
+        self._register_custom_styles()
+
+    def _register_custom_styles(self):
+        self.styles.add(ParagraphStyle(
+            name="MemoTitle",
+            parent=self.styles["Title"],
+            fontSize=24,
+            spaceAfter=12,
+            textColor=colors.HexColor("#1a1a2e"),
+        ))
+        self.styles.add(ParagraphStyle(
+            name="SectionHeader",
+            parent=self.styles["Heading2"],
+            fontSize=14,
+            spaceBefore=16,
+            spaceAfter=8,
+            textColor=colors.HexColor("#16213e"),
+            borderWidth=1,
+            borderColor=colors.HexColor("#e2e8f0"),
+            borderPadding=4,
+        ))
+        self.styles.add(ParagraphStyle(
+            name="SubHeader",
+            parent=self.styles["Heading3"],
+            fontSize=11,
+            spaceBefore=8,
+            spaceAfter=4,
+            textColor=colors.HexColor("#2d3748"),
+        ))
+        self.styles.add(ParagraphStyle(
+            name="MemoBody",
+            parent=self.styles["Normal"],
+            fontSize=10,
+            leading=14,
+            spaceAfter=6,
+        ))
+        self.styles.add(ParagraphStyle(
+            name="MemoCaption",
+            parent=self.styles["Normal"],
+            fontSize=8,
+            textColor=colors.grey,
+            alignment=TA_CENTER,
+        ))
+        self.styles.add(ParagraphStyle(
+            name="RecBuy",
+            parent=self.styles["Heading1"],
+            fontSize=18,
+            textColor=colors.HexColor("#27ae60"),
+            alignment=TA_CENTER,
+        ))
+        self.styles.add(ParagraphStyle(
+            name="RecSell",
+            parent=self.styles["Heading1"],
+            fontSize=18,
+            textColor=colors.HexColor("#e74c3c"),
+            alignment=TA_CENTER,
+        ))
+        self.styles.add(ParagraphStyle(
+            name="RecHold",
+            parent=self.styles["Heading1"],
+            fontSize=18,
+            textColor=colors.HexColor("#f39c12"),
+            alignment=TA_CENTER,
+        ))
+
+    def generate_pdf(self, memo: dict[str, Any], output_path: Optional[str] = None) -> bytes:
+        """
+        Generate PDF from memo dict. Returns PDF bytes.
+        Optionally saves to output_path.
+        """
+        buffer = io.BytesIO()
+
+        doc = SimpleDocTemplate(
+            buffer,
+            pagesize=letter,
+            rightMargin=0.75 * inch,
+            leftMargin=0.75 * inch,
+            topMargin=0.75 * inch,
+            bottomMargin=0.75 * inch,
+        )
+
+        story = []
+
+        # Title
+        meta = memo.get("meta", {})
+        ticker = meta.get("ticker", "UNKNOWN")
+        story.append(Paragraph(f"Investment Memo: {ticker}", self.styles["MemoTitle"]))
+        story.append(Paragraph(
+            f"Generated: {meta.get('generated_at', datetime.now(timezone.utc).isoformat())[:19]} UTC | "
+            f"Duration: {meta.get('analysis_duration_seconds', 'N/A')}s | "
+            f"Agents: {meta.get('num_agents', 0)}",
+            self.styles["MemoCaption"],
+        ))
+        story.append(Spacer(1, 12))
+
+        # Executive Summary
+        story.extend(self._build_executive_summary(memo.get("executive_summary", {})))
+        story.append(Spacer(1, 8))
+
+        # Agent Analyses
+        story.extend(self._build_agent_section(memo.get("agent_analyses", [])))
+
+        # Debate Summary
+        story.extend(self._build_debate_section(memo.get("debate_summary", {})))
+
+        # ML Predictions
+        story.extend(self._build_ml_section(memo.get("ml_predictions", {})))
+
+        # RL Validation
+        story.extend(self._build_rl_section(memo.get("rl_validation", {})))
+
+        # Risk Assessment
+        story.extend(self._build_risk_section(memo.get("risk_assessment", {})))
+
+        # Final Recommendation
+        story.extend(self._build_final_recommendation(memo.get("recommendation", {})))
+
+        # Footer
+        story.append(Spacer(1, 20))
+        story.append(Paragraph(
+            "DISCLAIMER: This memo is generated by an AI system for informational purposes only. "
+            "It does not constitute investment advice. Past performance and AI predictions do not "
+            "guarantee future results. Always consult a qualified financial advisor before making "
+            "investment decisions.",
+            ParagraphStyle("Disclaimer", parent=self.styles["Normal"], fontSize=7, textColor=colors.grey),
+        ))
+
+        doc.build(story)
+        pdf_bytes = buffer.getvalue()
+        buffer.close()
+
+        if output_path:
+            Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+            with open(output_path, "wb") as f:
+                f.write(pdf_bytes)
+            logger.info(f"PDF saved to {output_path}")
+
+        return pdf_bytes
+
+    def _build_executive_summary(self, summary: dict) -> list:
+        elements = []
+        elements.append(Paragraph("Executive Summary", self.styles["SectionHeader"]))
+
+        rec = summary.get("recommendation", "N/A")
+        conf = summary.get("confidence", 0)
+        conf_label = summary.get("confidence_label", "N/A")
+
+        # Recommendation badge
+        rec_style = {
+            "BUY": "RecBuy",
+            "SELL": "RecSell",
+            "HOLD": "RecHold",
+        }.get(rec, "RecHold")
+        elements.append(Paragraph(f"Recommendation: {rec}", self.styles[rec_style]))
+
+        # Summary table
+        data = [
+            ["Metric", "Value"],
+            ["Ticker", summary.get("ticker", "N/A")],
+            ["Confidence", f"{conf:.1%} ({conf_label})"],
+            ["RL Validation", summary.get("rl_validation_status", "N/A")],
+        ]
+        table = Table(data, colWidths=[2.5 * inch, 4 * inch])
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2d3748")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("PADDING", (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(table)
+        elements.append(Spacer(1, 6))
+
+        rationale = summary.get("rationale", "")
+        if rationale:
+            elements.append(Paragraph(f"<b>Rationale:</b> {_xml_escape(rationale)}", self.styles["MemoBody"]))
+
+        return elements
+
+    def _build_agent_section(self, agents: list[dict]) -> list:
+        elements = []
+        if not agents:
+            return elements
+
+        elements.append(Paragraph("Agent Analyses", self.styles["SectionHeader"]))
+
+        data = [["Agent", "Stance", "Confidence", "Key Finding"]]
+        for a in agents:
+            finding = a.get("key_findings", ["N/A"])[0] if a.get("key_findings") else "N/A"
+            if len(finding) > 80:
+                finding = finding[:77] + "..."
+            data.append([
+                a.get("display_name", a.get("agent_name", "")),
+                a.get("stance", "N/A"),
+                f"{a.get('confidence', 0):.0%}",
+                Paragraph(_xml_escape(finding), self.styles["MemoBody"]),
+            ])
+
+        table = Table(data, colWidths=[1.5 * inch, 1.2 * inch, 0.9 * inch, 3 * inch])
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2d3748")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("PADDING", (0, 0), (-1, -1), 5),
+        ]))
+        elements.append(table)
+
+        # Agent details
+        for a in agents:
+            elements.append(Spacer(1, 6))
+            elements.append(Paragraph(
+                f"{a.get('display_name', '')}: {a.get('stance', '')} "
+                f"(confidence: {a.get('confidence', 0):.0%})",
+                self.styles["SubHeader"],
+            ))
+            reasoning = a.get("reasoning", "")
+            if reasoning:
+                if len(reasoning) > 500:
+                    reasoning = reasoning[:497] + "..."
+                elements.append(Paragraph(_xml_escape(reasoning), self.styles["MemoBody"]))
+
+        return elements
+
+    def _build_debate_section(self, debate: dict) -> list:
+        elements = []
+        if debate.get("status") == "skipped":
+            return elements
+
+        elements.append(Paragraph("Multi-Agent Debate", self.styles["SectionHeader"]))
+
+        consensus = debate.get("consensus", {})
+        if consensus:
+            elements.append(Paragraph(
+                f"<b>Consensus:</b> {consensus.get('recommendation', 'N/A')} "
+                f"(confidence: {consensus.get('confidence', 0):.0%})",
+                self.styles["MemoBody"],
+            ))
+
+            vb = consensus.get("vote_breakdown", {})
+            if vb:
+                elements.append(Paragraph(
+                    f"<b>Vote Breakdown:</b> BUY {vb.get('BUY', 0):.0%} | "
+                    f"HOLD {vb.get('HOLD', 0):.0%} | SELL {vb.get('SELL', 0):.0%}",
+                    self.styles["MemoBody"],
+                ))
+
+            for_args = consensus.get("key_arguments_for", [])
+            if for_args:
+                elements.append(Paragraph("<b>Key Arguments For:</b>", self.styles["MemoBody"]))
+                for arg in for_args[:3]:
+                    # M17: Escape LLM-generated text to prevent ReportLab markup injection
+                    elements.append(Paragraph(f"  - {_xml_escape(str(arg))}", self.styles["MemoBody"]))
+
+            against_args = consensus.get("key_arguments_against", [])
+            if against_args:
+                elements.append(Paragraph("<b>Key Arguments Against:</b>", self.styles["MemoBody"]))
+                for arg in against_args[:3]:
+                    elements.append(Paragraph(f"  - {_xml_escape(str(arg))}", self.styles["MemoBody"]))
+
+        # Round summaries
+        for r in debate.get("rounds", []):
+            elements.append(Paragraph(
+                f"Round {r.get('round', '?')}: {r.get('type', '')} ({r.get('num_entries', 0)} entries)",
+                self.styles["SubHeader"],
+            ))
+            for h in r.get("highlights", [])[:2]:
+                if len(h) > 200:
+                    h = h[:197] + "..."
+                elements.append(Paragraph(_xml_escape(h), self.styles["MemoBody"]))
+
+        return elements
+
+    def _build_ml_section(self, ml: dict) -> list:
+        elements = []
+        if ml.get("status") == "skipped":
+            return elements
+
+        elements.append(Paragraph("ML Ensemble Predictions", self.styles["SectionHeader"]))
+
+        elements.append(Paragraph(
+            f"<b>Ensemble Direction:</b> {ml.get('ensemble_direction', 'N/A')} | "
+            f"<b>Magnitude:</b> {ml.get('ensemble_magnitude', 0):.2f}% | "
+            f"<b>Confidence:</b> {ml.get('ensemble_confidence', 0):.0%} | "
+            f"<b>Horizon:</b> {ml.get('horizon_days', 'N/A')} days",
+            self.styles["MemoBody"],
+        ))
+
+        models = ml.get("models", [])
+        if models:
+            data = [["Model", "Direction", "Magnitude", "Confidence"]]
+            for m in models:
+                data.append([
+                    m.get("model", ""),
+                    m.get("direction", ""),
+                    f"{m.get('magnitude', 0):.2f}%",
+                    f"{m.get('confidence', 0):.0%}",
+                ])
+
+            table = Table(data, colWidths=[1.8 * inch, 1.2 * inch, 1.2 * inch, 1.2 * inch])
+            table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2d3748")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTSIZE", (0, 0), (-1, -1), 9),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+                ("PADDING", (0, 0), (-1, -1), 5),
+            ]))
+            elements.append(table)
+
+        agreement = ml.get("model_agreement", 0)
+        elements.append(Paragraph(
+            f"<b>Model Agreement:</b> {agreement:.0%} | "
+            f"<b>Prediction Std:</b> {ml.get('prediction_std', 0):.4f}%",
+            self.styles["MemoBody"],
+        ))
+
+        return elements
+
+    def _build_rl_section(self, rl: dict) -> list:
+        elements = []
+        if rl.get("status") == "skipped":
+            return elements
+
+        elements.append(Paragraph("RL Paper Trading Validation", self.styles["SectionHeader"]))
+
+        passed = rl.get("validation_passed", False)
+        status_text = "PASSED" if passed else "FAILED"
+        status_color = "#27ae60" if passed else "#e74c3c"
+
+        elements.append(Paragraph(
+            f'<b>Validation:</b> <font color="{status_color}">{status_text}</font>',
+            self.styles["MemoBody"],
+        ))
+
+        data = [
+            ["Metric", "Value"],
+            ["Agreement Score", f"{rl.get('agreement_score', 0):.0%}"],
+            ["Avg RL Position", f"{rl.get('rl_avg_position', 0):.4f}"],
+            ["Total Return", f"{rl.get('rl_total_return', 0):.2%}"],
+            ["Sharpe Ratio", f"{rl.get('rl_sharpe_ratio', 'N/A')}"],
+            ["Max Drawdown", f"{rl.get('rl_max_drawdown', 0):.2%}"],
+            ["Num Trades", str(rl.get("num_trades", 0))],
+        ]
+
+        table = Table(data, colWidths=[2.5 * inch, 3 * inch])
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2d3748")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+            ("PADDING", (0, 0), (-1, -1), 5),
+        ]))
+        elements.append(table)
+
+        reason = rl.get("reason", "")
+        if reason:
+            elements.append(Paragraph(f"<b>Note:</b> {_xml_escape(reason)}", self.styles["MemoBody"]))
+
+        return elements
+
+    def _build_risk_section(self, risk: dict) -> list:
+        elements = []
+        elements.append(Paragraph("Risk Assessment", self.styles["SectionHeader"]))
+
+        level = risk.get("overall_risk_level", "MODERATE")
+        level_color = {
+            "LOW": "#27ae60",
+            "MODERATE": "#f39c12",
+            "HIGH": "#e74c3c",
+            "UNCERTAIN": "#95a5a6",
+        }.get(level, "#f39c12")
+
+        elements.append(Paragraph(
+            f'<b>Overall Risk Level:</b> <font color="{level_color}">{level}</font>',
+            self.styles["MemoBody"],
+        ))
+
+        if "key_risks" in risk:
+            elements.append(Paragraph("<b>Key Risks:</b>", self.styles["MemoBody"]))
+            for r in risk["key_risks"][:5]:
+                elements.append(Paragraph(f"  - {_xml_escape(str(r))}", self.styles["MemoBody"]))
+
+        if "max_simulated_drawdown" in risk:
+            elements.append(Paragraph(
+                f"<b>Max Simulated Drawdown:</b> {risk['max_simulated_drawdown']:.2%}",
+                self.styles["MemoBody"],
+            ))
+
+        return elements
+
+    def _build_final_recommendation(self, rec: dict) -> list:
+        elements = []
+        elements.append(Paragraph("Final Recommendation", self.styles["SectionHeader"]))
+
+        rec_val = rec.get("recommendation", "HOLD")
+        rec_style = {
+            "BUY": "RecBuy",
+            "SELL": "RecSell",
+            "HOLD": "RecHold",
+        }.get(rec_val, "RecHold")
+
+        elements.append(Paragraph(f"{rec_val}", self.styles[rec_style]))
+        elements.append(Paragraph(
+            f"Confidence: {rec.get('confidence', 0):.0%} ({rec.get('confidence_label', 'N/A')}) | "
+            f"Strength: {rec.get('strength', 'N/A')} | "
+            f"Component Alignment: {rec.get('component_alignment', 0):.0%} "
+            f"({rec.get('components_agree', 0)}/{rec.get('total_components', 0)})",
+            self.styles["MemoBody"],
+        ))
+
+        return elements

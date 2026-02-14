@@ -1,0 +1,42 @@
+{
+  "trend_agent": {
+    "base_weight": 1.0,
+    "accuracy_score": 0.5,
+    "total_predictions": 0,
+    "correct_predictions": 0,
+    "recency_weight": 0.9,
+    "last_updated": "2026-02-10T22:42:05.044401+00:00"
+  },
+  "sentiment_agent": {
+    "base_weight": 0.8,
+    "accuracy_score": 0.5,
+    "total_predictions": 0,
+    "correct_predictions": 0,
+    "recency_weight": 0.9,
+    "last_updated": "2026-02-10T22:42:05.044419+00:00"
+  },
+  "risk_agent": {
+    "base_weight": 1.1,
+    "accuracy_score": 0.5,
+    "total_predictions": 0,
+    "correct_predictions": 0,
+    "recency_weight": 0.9,
+    "last_updated": "2026-02-10T22:42:05.044425+00:00"
+  },
+  "fundamentals_agent": {
+    "base_weight": 1.0,
+    "accuracy_score": 0.5,
+    "total_predictions": 0,
+    "correct_predictions": 0,
+    "recency_weight": 0.9,
+    "last_updated": "2026-02-10T22:42:05.044430+00:00"
+  },
+  "technical_agent": {
+    "base_weight": 0.9,
+    "accuracy_score": 0.5,
+    "total_predictions": 0,
+    "correct_predictions": 0,
+    "recency_weight": 0.9,
+    "last_updated": "2026-02-10T22:42:05.044434+00:00"
+  }
+}

@@ -1,0 +1,160 @@
+price_data:
+  yfinance:
+    enabled: true
+    priority: 1
+    requires_key: false
+    rate_limit_per_hour: 2000
+    description: Yahoo Finance - Free stock data (OHLCV, fundamentals)
+  alpha_vantage:
+    enabled: true
+    priority: 2
+    requires_key: true
+    env_key: ALPHA_VANTAGE_API_KEY
+    rate_limit_per_minute: 5
+    rate_limit_per_day: 500
+    description: Alpha Vantage - Premium market data
+  polygon:
+    enabled: true
+    priority: 3
+    requires_key: true
+    env_key: POLYGON_API_KEY
+    rate_limit_per_minute: 5
+    description: Polygon.io - Real-time and historical data
+  twelve_data:
+    enabled: true
+    priority: 4
+    requires_key: true
+    env_key: TWELVE_DATA_API_KEY
+    rate_limit_per_minute: 8
+    description: Twelve Data - Technical data and indicators
+  finnhub:
+    enabled: true
+    priority: 5
+    requires_key: true
+    env_key: FINNHUB_API_KEY
+    rate_limit_per_minute: 60
+    description: Finnhub - Real-time market data
+  tiingo:
+    enabled: true
+    priority: 6
+    requires_key: true
+    env_key: TIINGO_API_KEY
+    description: Tiingo - Historical data and news
+  iex_cloud:
+    enabled: true
+    priority: 7
+    requires_key: true
+    env_key: IEX_CLOUD_API_KEY
+    description: IEX Cloud - Market data and fundamentals
+news:
+  finnhub_news:
+    enabled: true
+    priority: 1
+    requires_key: false
+    rate_limit_per_minute: 30
+    description: Finnhub Company News - Free tier available
+  gdelt:
+    enabled: true
+    priority: 2
+    requires_key: false
+    description: GDELT Project - Global news events (free)
+  newsapi:
+    enabled: true
+    priority: 3
+    requires_key: true
+    env_key: NEWSAPI_KEY
+    rate_limit_per_day: 100
+    description: NewsAPI - Aggregated news (100 req/day free)
+  mediastack:
+    enabled: false
+    priority: 4
+    requires_key: true
+    env_key: MEDIASTACK_API_KEY
+    description: Mediastack - News API
+social:
+  stocktwits:
+    enabled: true
+    priority: 1
+    requires_key: false
+    rate_limit_per_hour: 200
+    description: StockTwits - Free stock social sentiment
+  reddit:
+    enabled: true
+    priority: 2
+    requires_key: true
+    env_key: REDDIT_CLIENT_ID
+    rate_limit_per_minute: 60
+    description: Reddit - Social discussion (PRAW)
+fundamentals:
+  yfinance_fundamentals:
+    enabled: true
+    priority: 1
+    requires_key: false
+    description: Yahoo Finance - Financial statements and ratios
+  sec_edgar:
+    enabled: true
+    priority: 2
+    requires_key: false
+    rate_limit_per_second: 10
+    description: SEC EDGAR - Official filings (10-K, 10-Q, 8-K)
+  financial_modeling_prep:
+    enabled: false
+    priority: 3
+    requires_key: true
+    env_key: FMP_API_KEY
+    description: Financial Modeling Prep - Financial data API
+  simfin:
+    enabled: false
+    priority: 4
+    requires_key: true
+    env_key: SIMFIN_API_KEY
+    description: SimFin - Fundamental financial data
+macro:
+  fred:
+    enabled: true
+    priority: 1
+    requires_key: false
+    description: FRED - Federal Reserve Economic Data (free API key)
+  world_bank:
+    enabled: true
+    priority: 2
+    requires_key: false
+    description: World Bank - Global economic indicators
+  us_treasury:
+    enabled: true
+    priority: 3
+    requires_key: false
+    description: US Treasury Fiscal Data API
+technical:
+  ta_lib_local:
+    enabled: true
+    priority: 1
+    requires_key: false
+    description: Local technical analysis via ta/pandas_ta library
+  alpha_vantage_indicators:
+    enabled: false
+    priority: 2
+    requires_key: true
+    env_key: ALPHA_VANTAGE_API_KEY
+    description: Alpha Vantage Technical Indicators API
+options:
+  yfinance_options:
+    enabled: true
+    priority: 1
+    requires_key: false
+    description: Yahoo Finance options chains
+  polygon_options:
+    enabled: false
+    priority: 2
+    requires_key: true
+    env_key: POLYGON_API_KEY
+    description: Polygon.io options data
+cache_ttl:
+  price_data: 300
+  intraday_data: 60
+  news: 1800
+  social: 900
+  fundamentals: 3600
+  macro: 86400
+  sec_filings: 86400
+  options: 300

@@ -1,0 +1,38 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Frontend (built separately)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# ML models (regenerated at runtime)
+models/
+
+# Data artifacts
+data/predictions/
+data/reports/
+data/response_archive/
+data/simulations/
+data/stress_tests/
+data/calibration/
+logs/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Git
+.git/
+.gitignore
+
+# Documentation
+MAIS_Complete_Documentation.docx
+README.md

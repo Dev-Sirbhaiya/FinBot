@@ -1,0 +1,104 @@
+# =============================================================================
+# MAIS Agent Configuration
+# =============================================================================
+
+orchestrator:
+  max_parallel_agents: 5
+  debate_rounds: 4
+  analysis_timeout: 300
+  require_minimum_agents: 3
+  enable_ml_predictions: true
+  enable_rl_validation: true
+
+agents:
+  trend:
+    name: "Trend Analysis Agent"
+    enabled: true
+    max_tool_calls: 10
+    analysis_depth: "comprehensive"
+    timeframes: ["1d", "1wk", "1mo"]
+    lookback_periods: ["3mo", "6mo", "1y"]
+    indicators:
+      - sma_20
+      - sma_50
+      - sma_200
+      - ema_12
+      - ema_26
+      - rsi
+      - macd
+      - bollinger_bands
+      - atr
+      - adx
+      - volume_sma
+
+  sentiment:
+    name: "Sentiment Analysis Agent"
+    enabled: true
+    max_tool_calls: 15
+    news_lookback_days: 7
+    social_lookback_days: 3
+    min_news_articles: 5
+    subreddits:
+      - wallstreetbets
+      - stocks
+      - investing
+      - stockmarket
+    use_finbert: true
+    use_vision_sentiment: true
+
+  risk:
+    name: "Risk Analysis Agent"
+    enabled: true
+    max_tool_calls: 10
+    var_confidence_levels: [0.95, 0.99]
+    var_methods: ["parametric", "historical", "monte_carlo"]
+    monte_carlo_simulations: 10000
+    benchmark: "SPY"
+    correlation_peers: 5
+
+  fundamentals:
+    name: "Fundamentals Analysis Agent"
+    enabled: true
+    max_tool_calls: 12
+    filing_types: ["10-K", "10-Q", "8-K"]
+    dcf_projection_years: 5
+    dcf_terminal_growth: 0.025
+    compare_to_sector: true
+
+  technical:
+    name: "Technical Analysis Agent"
+    enabled: true
+    max_tool_calls: 10
+    indicator_count: 50
+    pattern_detection: true
+    multi_timeframe: true
+    signal_threshold: 0.6
+
+debate:
+  round_1_prompt_template: >
+    You are the {agent_name}. Present your initial analysis and position for {ticker}.
+    Structure your response as:
+    STANCE: [STRONG_BULLISH/BULLISH/NEUTRAL/BEARISH/STRONG_BEARISH]
+    CONFIDENCE: [0.0-1.0]
+    KEY_FINDINGS: [Top 3 findings with specific data points]
+    REASONING: [Detailed chain of thought]
+
+  round_2_prompt_template: >
+    You are the {agent_name}. Review these positions from other agents:
+    {other_positions}
+    Provide targeted counter-arguments against positions you disagree with.
+    CHALLENGES: [List specific weaknesses in other agents' reasoning]
+    DEFENSE: [Defend your own position against potential challenges]
+
+  round_3_prompt_template: >
+    You are the {agent_name}. Present your strongest evidence:
+    EVIDENCE: [Specific data points, chart references, citations]
+    REBUTTAL: [Address counter-arguments from Round 2]
+    UPDATED_CONFIDENCE: [Adjusted confidence after hearing arguments]
+
+  round_4_prompt_template: >
+    Based on the full debate, cast your final vote:
+    FINAL_STANCE: [BUY/HOLD/SELL]
+    FINAL_CONFIDENCE: [0.0-1.0]
+    KEY_REASON: [Single most compelling reason]
+    DISSENT_NOTES: [What concerns remain even if you agree with majority]

@@ -1,0 +1,58 @@
+# Environment & Secrets
+.env
+.venv/
+venv/
+env/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+
+# ML Model Weights (large binaries — regenerated at runtime)
+models/**/*.pt
+models/**/*.pkl
+models/**/*.zip
+models/**/*.ubj
+models/**/*.json
+models/rl/
+
+# Data (generated at runtime)
+data/predictions/
+data/reports/
+data/response_archive/
+data/risk_governance/
+data/rl_weights/
+data/simulations/
+data/stress_tests/
+data/calibration/
+logs/
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# IDE & Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker
+*.log
+
+# Documentation source (not needed in repo)
+MAIS_Complete_Documentation.docx

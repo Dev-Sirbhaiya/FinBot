@@ -1,0 +1,48 @@
+# RL Paper Trading Configuration
+environment:
+  initial_balance: 100000
+  transaction_cost: 0.001
+  max_position: 1.0
+  min_trade_size: 0.01
+  slippage: 0.0005
+  state_dim: 50
+  lookback_features: 30
+
+reward:
+  return_weight: 100.0
+  sharpe_weight: 0.1
+  sharpe_window: 20
+  drawdown_penalty: 0.5
+  drawdown_threshold: 0.05
+  turnover_penalty: 10.0
+
+ppo:
+  learning_rate: 0.0003
+  n_steps: 2048
+  batch_size: 64
+  n_epochs: 10
+  gamma: 0.99
+  gae_lambda: 0.95
+  clip_range: 0.2
+  ent_coef: 0.01
+  vf_coef: 0.5
+  max_grad_norm: 0.5
+  policy_arch:
+    pi: [256, 256, 128]
+    vf: [256, 256, 128]
+  activation: "gelu"
+  ortho_init: true
+
+training:
+  total_timesteps: 500000
+  log_interval: 10
+  eval_freq: 10000
+  save_freq: 50000
+  tensorboard_log: "./tensorboard_logs/"
+
+validation:
+  lookback_days: 60
+  forward_days: 20
+  agreement_threshold: 0.6
+  min_return_threshold: -0.05
+  min_sharpe_threshold: -0.5
