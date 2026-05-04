@@ -70,6 +70,28 @@ CRITICAL RULES:
         return None
 
     async def _analyze_data(self, ticker: str, data: dict, context: dict) -> dict:
+        # Pre-score articles and posts with SenticNet when available.
+        # Scores are added inline so the LLM can focus on narrative synthesis
+        # rather than raw scoring.  Falls back gracefully if not installed.
+        try:
+            from src.agents.tools.senticnet_scorer import score_text, is_available
+            if is_available():
+                articles = data.get("news", {}).get("articles", []) if isinstance(data.get("news"), dict) else []
+                for article in articles:
+                    title = article.get("title", "")
+                    score = score_text(title)
+                    if score is not None:
+                        article["senticnet_score"] = round(score, 3)
+
+                posts = data.get("social", {}).get("top_posts", []) if isinstance(data.get("social"), dict) else []
+                for post in posts:
+                    content = post.get("content", "")
+                    score = score_text(content)
+                    if score is not None:
+                        post["senticnet_score"] = round(score, 3)
+        except Exception:
+            pass  # SenticNet unavailable — continue with LLM-only path
+
         data_summary = self._summarize_data(data)
 
         prompt = f"""Analyze market sentiment for {ticker} using all available data.

@@ -1,58 +1,104 @@
-# Environment & Secrets
+# =============================================================
+# SECRETS — never commit
+# =============================================================
 .env
+*.env
+!.env.example
+
+# =============================================================
+# Python
+# =============================================================
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# =============================================================
+# Virtual environments
+# =============================================================
 .venv/
 venv/
 env/
+ENV/
+# Standalone venv artefacts at project root (if venv was created here)
+Include/
+Lib/
+Scripts/
+share/
+pyvenv.cfg
 
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.egg-info/
-*.egg
-dist/
-build/
-*.whl
+# =============================================================
+# Trained ML / RL models  (large binary files — regenerate locally)
+# =============================================================
+models/
+*.pkl
+*.pt
+*.h5
+*.ckpt
+*.safetensors
 
-# ML Model Weights (large binaries — regenerated at runtime)
-models/**/*.pt
-models/**/*.pkl
-models/**/*.zip
-models/**/*.ubj
-models/**/*.json
-models/rl/
-
-# Data (generated at runtime)
-data/predictions/
+# =============================================================
+# Runtime data directories  (generated at runtime, not source)
+# =============================================================
 data/reports/
+data/simulations/
+data/predictions/
+data/paper_portfolios/
 data/response_archive/
 data/risk_governance/
 data/rl_weights/
-data/simulations/
 data/stress_tests/
 data/calibration/
-logs/
+data/monte_carlo/
+data/audit/
 
+# Keep the data/ folder itself (gitkeep files will preserve structure)
+!data/.gitkeep
+
+# =============================================================
+# Logs
+# =============================================================
+logs/
+*.log
+
+# =============================================================
 # Frontend
+# =============================================================
 frontend/node_modules/
 frontend/.next/
 frontend/out/
+frontend/.turbo/
 
-# IDE & Editor
-.vscode/
-.idea/
-*.swp
-*.swo
-*~
-
-# OS
+# =============================================================
+# OS / editor
+# =============================================================
 .DS_Store
 Thumbs.db
 desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
 
+# =============================================================
 # Docker
-*.log
+# =============================================================
+# keep docker-compose.yml and Dockerfile (they have no secrets)
 
-# Documentation source (not needed in repo)
-MAIS_Complete_Documentation.docx
+# =============================================================
+# Misc runtime artefacts
+# =============================================================
+*.tmp
+*.bak

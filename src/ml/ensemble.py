@@ -93,8 +93,8 @@ class EnsembleMetaLearner:
         
     async def load_models(self, ticker: Optional[str] = None):
         """
-        Load pre-trained models from the registry.
-        
+        Load pre-trained models from the registry, with direct-disk fallback.
+
         Args:
             ticker: Optional ticker for ticker-specific models
         """
@@ -105,7 +105,7 @@ class EnsembleMetaLearner:
                 model_type=model_name,
                 ticker=ticker,
             )
-            
+
             if loaded is None and ticker:
                 # Fall back to general model
                 loaded = await self.model_registry.get_model(
@@ -113,7 +113,7 @@ class EnsembleMetaLearner:
                     model_type=model_name,
                     ticker=None,
                 )
-            
+
             if loaded:
                 self._loaded_models[model_name] = loaded.model
                 if loaded.scaler:
@@ -121,6 +121,51 @@ class EnsembleMetaLearner:
                 logger.debug(f"Loaded {model_name} model v{loaded.metadata.version}")
             else:
                 logger.debug(f"No pre-trained {model_name} model found")
+
+        # If registry returned nothing, fall back to loading native files directly from disk
+        if not self._loaded_models and ticker:
+            self._load_from_disk(ticker)
+
+    def _load_from_disk(self, ticker: str) -> None:
+        """Load models directly from native file formats when registry fails."""
+        import joblib as _joblib
+        ticker_dir = self.model_dir / ticker.upper()
+        if not ticker_dir.exists():
+            return
+
+        # Load scaler shared by tree models
+        scaler_path = ticker_dir / "common_scaler.pkl"
+        common_scaler = None
+        if scaler_path.exists():
+            try:
+                common_scaler = _joblib.load(str(scaler_path))
+            except Exception as e:
+                logger.warning(f"Failed to load common scaler: {e}")
+
+        loaders = {
+            "xgboost": ("xgboost_model.ubj", "src.ml.models.xgboost_model", "XGBoostPredictor"),
+            "random_forest": ("random_forest_model.pkl", "src.ml.models.random_forest_model", "RandomForestPredictor"),
+            "lstm": ("lstm_model.pt", "src.ml.models.lstm_model", "LSTMPredictor"),
+            "transformer": ("transformer_model.pt", "src.ml.models.transformer_model", "TransformerPredictor"),
+            "prophet": ("prophet_model.json", "src.ml.models.prophet_model", "ProphetPredictor"),
+        }
+
+        for model_name, (filename, module_path, class_name) in loaders.items():
+            model_file = ticker_dir / filename
+            if not model_file.exists():
+                continue
+            try:
+                import importlib
+                module = importlib.import_module(module_path)
+                cls = getattr(module, class_name)
+                model = cls()
+                model.load(str(model_file))
+                self._loaded_models[model_name] = model
+                if common_scaler and model_name in ("xgboost", "random_forest"):
+                    self._scalers[model_name] = common_scaler
+                logger.info(f"Loaded {model_name} from disk fallback for {ticker}")
+            except Exception as e:
+                logger.warning(f"Disk fallback failed for {model_name}: {e}")
     
     def has_trained_models(self) -> bool:
         """Check if any pre-trained models are available."""

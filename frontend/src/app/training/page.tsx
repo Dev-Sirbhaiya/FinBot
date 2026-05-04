@@ -216,63 +216,141 @@ export default function TrainingPage() {
 
         {/* Models Tab */}
         {activeTab === "models" && (
-          <div className="bg-gray-900 rounded-lg border border-gray-800 p-4">
-            <h3 className="text-lg font-semibold mb-3">
-              Registered Models ({models.length})
-            </h3>
-            {models.length === 0 ? (
-              <p className="text-gray-500 text-sm">
-                No models registered. Train ML models first.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-gray-400 border-b border-gray-800">
-                      <th className="text-left py-2 px-2">Model</th>
-                      <th className="text-left py-2 px-2">Type</th>
-                      <th className="text-left py-2 px-2">Ticker</th>
-                      <th className="text-left py-2 px-2">Version</th>
-                      <th className="text-left py-2 px-2">Samples</th>
-                      <th className="text-left py-2 px-2">Trained At</th>
-                      <th className="text-left py-2 px-2">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {models.map((m) => (
-                      <tr
-                        key={m.model_id}
-                        className="border-b border-gray-800/50 hover:bg-gray-800/50"
-                      >
-                        <td className="py-2 px-2 font-mono text-xs">
-                          {m.model_id}
-                        </td>
-                        <td className="py-2 px-2">{m.model_type}</td>
-                        <td className="py-2 px-2">{m.ticker || "—"}</td>
-                        <td className="py-2 px-2">{m.version}</td>
-                        <td className="py-2 px-2">
-                          {m.training_samples.toLocaleString()}
-                        </td>
-                        <td className="py-2 px-2 text-xs text-gray-400">
-                          {new Date(m.trained_at).toLocaleDateString()}
-                        </td>
-                        <td className="py-2 px-2">
-                          <span
-                            className={`px-2 py-0.5 rounded text-xs ${
-                              m.is_active
-                                ? "bg-green-900 text-green-300"
-                                : "bg-red-900 text-red-300"
-                            }`}
-                          >
-                            {m.is_active ? "Active" : "Inactive"}
-                          </span>
-                        </td>
+          <div className="space-y-6">
+            {/* Per-Model Comparison from latest completed ML job */}
+            {(() => {
+              const latestMLJob = [...jobs]
+                .reverse()
+                .find((j) => j.type === "ml" && j.status === "completed" && j.ticker === ticker);
+              const modelResults = latestMLJob?.results?.model_results as
+                | Record<string, { cv_mse?: number; test_mse?: number; error?: string }>
+                | undefined;
+              if (!modelResults) return null;
+              const modelOrder = ["xgboost", "random_forest", "lstm", "transformer", "prophet"];
+              const allMSEs = Object.values(modelResults)
+                .flatMap((r) => [r.cv_mse, r.test_mse].filter((v) => v !== undefined) as number[]);
+              const maxMSE = Math.max(...allMSEs, 0.001);
+              return (
+                <div className="bg-gray-900 rounded-lg border border-gray-800 p-4">
+                  <h3 className="text-lg font-semibold mb-1">Model Comparison</h3>
+                  <p className="text-gray-500 text-xs mb-4">
+                    Per-model training metrics from latest {ticker} run — lower MSE is better
+                  </p>
+                  <div className="space-y-4">
+                    {modelOrder.map((name) => {
+                      const r = modelResults[name];
+                      if (!r) return null;
+                      const failed = !!r.error;
+                      return (
+                        <div key={name}>
+                          <div className="flex items-center justify-between text-sm mb-1">
+                            <span className="font-medium capitalize w-32">
+                              {name.replace("_", " ")}
+                            </span>
+                            {failed ? (
+                              <span className="text-red-400 text-xs">{r.error}</span>
+                            ) : (
+                              <div className="flex gap-4 text-xs text-gray-400">
+                                {r.cv_mse !== undefined && (
+                                  <span>CV MSE: <span className="text-white">{r.cv_mse.toFixed(6)}</span></span>
+                                )}
+                                {r.test_mse !== undefined && (
+                                  <span>Test MSE: <span className="text-white">{r.test_mse.toFixed(6)}</span></span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          {!failed && (
+                            <div className="flex gap-1 h-2">
+                              {r.cv_mse !== undefined && (
+                                <div className="relative flex-1 bg-gray-800 rounded-full overflow-hidden h-2">
+                                  <div
+                                    className="absolute top-0 left-0 h-full bg-blue-500/70 rounded-full"
+                                    style={{ width: `${Math.min((r.cv_mse / maxMSE) * 100, 100)}%` }}
+                                  />
+                                </div>
+                              )}
+                              {r.test_mse !== undefined && (
+                                <div className="relative flex-1 bg-gray-800 rounded-full overflow-hidden h-2">
+                                  <div
+                                    className="absolute top-0 left-0 h-full bg-emerald-500/70 rounded-full"
+                                    style={{ width: `${Math.min((r.test_mse / maxMSE) * 100, 100)}%` }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-4 mt-3 text-xs text-gray-500">
+                    <span className="flex items-center gap-1"><span className="w-3 h-2 bg-blue-500/70 rounded inline-block" /> CV MSE (walk-forward)</span>
+                    <span className="flex items-center gap-1"><span className="w-3 h-2 bg-emerald-500/70 rounded inline-block" /> Test MSE (held-out)</span>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Registered Models Table */}
+            <div className="bg-gray-900 rounded-lg border border-gray-800 p-4">
+              <h3 className="text-lg font-semibold mb-3">
+                Registered Models ({models.length})
+              </h3>
+              {models.length === 0 ? (
+                <p className="text-gray-500 text-sm">
+                  No models registered. Train ML models first.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-gray-400 border-b border-gray-800">
+                        <th className="text-left py-2 px-2">Model</th>
+                        <th className="text-left py-2 px-2">Type</th>
+                        <th className="text-left py-2 px-2">Ticker</th>
+                        <th className="text-left py-2 px-2">Version</th>
+                        <th className="text-left py-2 px-2">Samples</th>
+                        <th className="text-left py-2 px-2">Trained At</th>
+                        <th className="text-left py-2 px-2">Status</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody>
+                      {models.map((m) => (
+                        <tr
+                          key={m.model_id}
+                          className="border-b border-gray-800/50 hover:bg-gray-800/50"
+                        >
+                          <td className="py-2 px-2 font-mono text-xs">
+                            {m.model_id}
+                          </td>
+                          <td className="py-2 px-2">{m.model_type}</td>
+                          <td className="py-2 px-2">{m.ticker || "—"}</td>
+                          <td className="py-2 px-2">{m.version}</td>
+                          <td className="py-2 px-2">
+                            {m.training_samples.toLocaleString()}
+                          </td>
+                          <td className="py-2 px-2 text-xs text-gray-400">
+                            {new Date(m.trained_at).toLocaleDateString()}
+                          </td>
+                          <td className="py-2 px-2">
+                            <span
+                              className={`px-2 py-0.5 rounded text-xs ${
+                                m.is_active
+                                  ? "bg-green-900 text-green-300"
+                                  : "bg-red-900 text-red-300"
+                              }`}
+                            >
+                              {m.is_active ? "Active" : "Inactive"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

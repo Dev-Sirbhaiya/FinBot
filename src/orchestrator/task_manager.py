@@ -144,13 +144,24 @@ class TaskManager:
         await self._notify_subscribers(event)
 
     async def set_result(self, task_id: str, result: FullAnalysisResult):
-        """Store the final analysis result (thread-safe)."""
+        """Store the final analysis result and emit a terminal event (thread-safe)."""
         async with self._lock:
             task = self._tasks.get(task_id)
             if task:
                 task.result = result
                 task.status = result.status
                 task.updated_at = datetime.now(timezone.utc)
+
+        # Emit a COMPLETED/FAILED event so WebSocket subscribers that are already
+        # waiting, AND late subscribers (who replay task.events), both receive it.
+        terminal_event = ProgressEvent(
+            task_id=task_id,
+            event_type="completed",
+            status=result.status,
+            progress_pct=100.0,
+            message=f"Analysis complete — {result.recommendation.value if result.recommendation else 'HOLD'}",
+        )
+        await self.update_task(terminal_event)
 
     async def list_tasks(
         self,

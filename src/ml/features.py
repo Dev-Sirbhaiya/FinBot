@@ -72,10 +72,9 @@ class FeatureEngineer:
         features = features.replace([np.inf, -np.inf], np.nan)
         features = features.ffill().fillna(0)
 
-        # Sentiment features (if available) — added AFTER cleaning so
-        # the values aren't overwritten by ffill/fillna.
-        if sentiment_data:
-            features = self._add_sentiment_features(features, sentiment_data)
+        # Sentiment features — always added to keep feature schema consistent
+        # between training (sentiment_data=None → zeros) and inference.
+        features = self._add_sentiment_features(features, sentiment_data or {})
 
         if inference:
             # Inference: keep ALL rows including the most recent ones.

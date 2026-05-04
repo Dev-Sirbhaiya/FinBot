@@ -5,9 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "mais"
 version = "1.0.0"
-description = "Multimodal Agentic Investment System — A multi-agent AI system for stock analysis using 5 specialized agents, multi-round debate, ML ensemble predictions, and RL paper trading validation."
-readme = "README.md"
-license = "MIT"
+description = "Multimodal Agentic Investment System"
 requires-python = ">=3.11"
 dependencies = [
     # Web framework

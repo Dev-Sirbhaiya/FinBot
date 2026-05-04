@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from config.settings import get_app_settings
 from .auth import require_api_key
 from .dependencies import cleanup_dependencies, init_dependencies
-from .routes import agents, analysis, config, debate, governance, predictions, reports, trading, training
+from .routes import agents, analysis, analytics, config, debate, governance, predictions, reports, trading, training
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +68,7 @@ app.include_router(config.router, prefix="/api/v1", tags=["Config"], dependencie
 app.include_router(training.router, prefix="/api/v1", tags=["Training & Simulation"], dependencies=_auth_deps)
 app.include_router(governance.router, prefix="/api/v1", tags=["Risk Governance"], dependencies=_auth_deps)
 app.include_router(reports.router, prefix="/api/v1", tags=["Reports"], dependencies=_auth_deps)
+app.include_router(analytics.router, prefix="/api/v1", tags=["Analytics"], dependencies=_auth_deps)
 
 
 @app.get("/health", tags=["Health"])

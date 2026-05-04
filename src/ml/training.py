@@ -296,14 +296,10 @@ class ModelTrainer:
                         f"Failed to register {model_name} for {ticker}: {e}"
                     )
 
-        # Run the async registration — handle both event loop scenarios
-        try:
-            loop = asyncio.get_running_loop()
-            # Already inside an async context (e.g. Celery retraining task)
-            loop.run_until_complete(_register_all())
-        except RuntimeError:
-            # No event loop running (e.g. CLI script)
-            asyncio.run(_register_all())
+        # Run the async registration.
+        # train_all_models is always called from a thread (run_in_executor or CLI),
+        # so there is never a running event loop in this thread — asyncio.run() is safe.
+        asyncio.run(_register_all())
 
     def _train_xgboost(
         self, X: np.ndarray, y: np.ndarray, wf_splits: list, feature_names: list,
@@ -500,8 +496,11 @@ class ModelTrainer:
         logger.info("Training Prophet...")
         try:
             model = ProphetPredictor()
+            dates = data.index[-len(features):]
+            if hasattr(dates, "tz") and dates.tz is not None:
+                dates = dates.tz_localize(None)
             model.fit(
-                dates=data.index[-len(features):],
+                dates=dates,
                 prices=data["Close"].iloc[-len(features):].values,
             )
             preds = model.predict_flat(periods=self.settings.prediction_horizon)

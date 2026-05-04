@@ -44,7 +44,7 @@ class ModelMetadata(BaseModel):
     data_hash: Optional[str] = None
     
     # Performance metrics
-    validation_metrics: dict[str, float] = {}
+    validation_metrics: dict[str, Any] = {}
     
     # Model checksum for integrity
     checksum: str = ""

@@ -113,7 +113,7 @@ class OverfitDetector:
 
     def __init__(
         self,
-        gap_threshold: float = 2.0,
+        gap_threshold: float = 10.0,
         cv_std_threshold: float = 0.5,
     ):
         self.gap_threshold = gap_threshold

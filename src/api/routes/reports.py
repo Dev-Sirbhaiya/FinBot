@@ -198,7 +198,7 @@ def _report_to_response(report) -> dict:
         "ticker": report.ticker,
         "task_id": report.task_id,
         "mode": report.mode,
-        "generated_at": report.generated_at.isoformat() if report.generated_at else None,
+        "generated_at": report.generated_at.isoformat() if report.generated_at and not isinstance(report.generated_at, str) else report.generated_at,
         "action": report.action,
         "confidence": report.confidence,
         "confidence_label": report.confidence_label,
@@ -315,9 +315,7 @@ def _report_to_response(report) -> dict:
         {
             "chart_type": c.chart_type,
             "title": c.title,
-            "description": c.description,
-            "image_base64": c.image_base64,
-            "format": c.format,
+            "image_base64": c.base64_png,
             "width": c.width,
             "height": c.height,
         }

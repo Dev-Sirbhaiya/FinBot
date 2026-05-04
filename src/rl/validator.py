@@ -131,6 +131,107 @@ class PaperTradingValidator:
 
         return result
 
+    async def get_current_prediction(self, ticker: str) -> dict:
+        """
+        Single-step RL inference on current market state.
+
+        Returns the RL agent's suggested direction, action strength, confidence,
+        current price, and a suggested share count (starting point only — user
+        overrides quantity before executing).
+
+        Does NOT run a backtest and does NOT modify any state.
+        """
+        loop = asyncio.get_running_loop()
+
+        def _predict():
+            data = cached_yf_history(ticker, period="90d")
+            if data.empty or len(data) < 60:
+                return {
+                    "ticker": ticker,
+                    "direction": "HOLD",
+                    "action_strength": 0.0,
+                    "confidence": 0.0,
+                    "current_price": 0.0,
+                    "suggested_shares": 0,
+                    "message": "Insufficient market data",
+                }
+
+            current_price = float(data["Close"].iloc[-1])
+
+            # Load pre-trained PPO model (read-only)
+            env_for_load = TradingEnvironment(data=data)
+            ppo_model = self._model_store.load_model(ticker, env=env_for_load)
+            if ppo_model is None:
+                ppo_model = self._model_store.load_model("SPY", env=env_for_load)
+
+            if ppo_model is None:
+                return {
+                    "ticker": ticker,
+                    "direction": "HOLD",
+                    "action_strength": 0.0,
+                    "confidence": 0.0,
+                    "current_price": round(current_price, 2),
+                    "suggested_shares": 0,
+                    "message": "No trained RL model — train one via the Training page",
+                }
+
+            # Build 30-dim market features from last row of price data
+            env = TradingEnvironment(data=data)
+            market_features = env.features[-1]  # shape: (30,)
+
+            # Build 5-dim portfolio features from current paper portfolio state
+            portfolio = get_paper_portfolio()
+            has_long = any(
+                p.ticker == ticker and p.is_open and p.direction == "LONG"
+                for p in portfolio.positions
+            )
+            current_position = 1.0 if has_long else 0.0
+            cumulative_return = portfolio.total_pnl_pct / 100.0
+            pv = portfolio.portfolio_value
+            drawdown = ((portfolio.peak_value - pv) / max(portfolio.peak_value, 1.0))
+            trade_frequency = portfolio.total_trades / max(len(data), 1)
+            returns = data["Close"].pct_change().dropna()
+            rolling_mean_return = float(returns.tail(20).mean()) if len(returns) >= 20 else 0.0
+
+            portfolio_features = np.array(
+                [current_position, cumulative_return, drawdown, trade_frequency, rolling_mean_return],
+                dtype=np.float32,
+            )
+
+            obs = np.concatenate([market_features, portfolio_features]).astype(np.float32)
+
+            try:
+                action, _ = ppo_model.predict(obs, deterministic=True)
+                position = float(action[0])
+            except Exception as e:
+                logger.warning(f"RL single-step predict failed for {ticker}: {e}")
+                position = 0.0
+
+            if position > 0.2:
+                direction = "BUY"
+            elif position < -0.2:
+                direction = "SELL"
+            else:
+                direction = "HOLD"
+
+            confidence = round(min(abs(position), 1.0), 3)
+            suggested_shares = (
+                max(1, int(10_000 * abs(position) / max(current_price, 0.01)))
+                if abs(position) > 0.1
+                else 0
+            )
+
+            return {
+                "ticker": ticker,
+                "direction": direction,
+                "action_strength": round(position, 4),
+                "confidence": confidence,
+                "current_price": round(current_price, 2),
+                "suggested_shares": suggested_shares,
+            }
+
+        return await loop.run_in_executor(None, _predict)
+
     async def _update_paper_portfolio(
         self,
         ticker: str,

@@ -18,9 +18,37 @@ from src.core.http_retry import get_with_retry
 
 logger = logging.getLogger(__name__)
 
-# M36: Sentiment keyword lists extracted to module-level constants
+# Keyword fallback for when SenticNet is unavailable
 BULLISH_KEYWORDS = frozenset(["bull", "buy", "long", "moon", "calls", "upside", "breakout"])
 BEARISH_KEYWORDS = frozenset(["bear", "sell", "short", "puts", "crash", "dump", "downside"])
+
+
+def _keyword_sentiment(text: str) -> str:
+    """Keyword-based sentiment (legacy fallback)."""
+    t = text.lower()
+    bull_score = sum(1 for w in BULLISH_KEYWORDS if w in t)
+    bear_score = sum(1 for w in BEARISH_KEYWORDS if w in t)
+    if bull_score > bear_score:
+        return "bullish"
+    elif bear_score > bull_score:
+        return "bearish"
+    return "neutral"
+
+
+def _senticnet_sentiment(text: str) -> str:
+    """SenticNet-based sentiment when available; falls back to keyword method."""
+    try:
+        from src.agents.tools.senticnet_scorer import score_text
+        score = score_text(text)
+        if score is not None:
+            if score > 0.05:
+                return "bullish"
+            elif score < -0.05:
+                return "bearish"
+            return "neutral"
+    except Exception:
+        pass
+    return _keyword_sentiment(text)
 
 # M37: Module-level Reddit client cache
 _reddit_client = None
@@ -143,18 +171,8 @@ async def _fetch_reddit(ticker: str, settings) -> list[dict]:
                 for post in subreddit.search(
                     f"${ticker}", time_filter="week", limit=15
                 ):
-                    # Simple keyword-based sentiment
-                    text = f"{post.title} {post.selftext}".lower()
-
-                    bull_score = sum(1 for w in BULLISH_KEYWORDS if w in text)
-                    bear_score = sum(1 for w in BEARISH_KEYWORDS if w in text)
-
-                    if bull_score > bear_score:
-                        sentiment = "bullish"
-                    elif bear_score > bull_score:
-                        sentiment = "bearish"
-                    else:
-                        sentiment = "neutral"
+                    text = f"{post.title} {post.selftext}"
+                    sentiment = _senticnet_sentiment(text)
 
                     posts.append({
                         "platform": "reddit",

@@ -83,6 +83,22 @@ async def train_ml_models(
     }
 
 
+def _days_to_period(days: int) -> str:
+    """Convert number of days to yfinance period string."""
+    if days >= 1825:
+        return "5y"
+    elif days >= 1095:
+        return "3y"
+    elif days >= 730:
+        return "2y"
+    elif days >= 365:
+        return "1y"
+    elif days >= 180:
+        return "6mo"
+    else:
+        return "3mo"
+
+
 async def _run_ml_training(job_id: str, ticker: str, days: int):
     """Background task: run ML model training."""
     job = _training_jobs[job_id]
@@ -91,20 +107,30 @@ async def _run_ml_training(job_id: str, ticker: str, days: int):
     try:
         from src.ml.training import ModelTrainer
 
+        period = _days_to_period(days)
         trainer = ModelTrainer()
         job["progress"] = 20
-        results = await trainer.train(ticker=ticker, days=days)
+
+        # train_all_models is synchronous — run in executor to avoid blocking
+        loop = asyncio.get_running_loop()
+        results = await loop.run_in_executor(
+            None, trainer.train_all_models, ticker, period
+        )
+
         job["status"] = "completed"
         job["progress"] = 100
         job["results"] = {
-            "models_trained": len(results.get("model_results", {})),
+            "models_trained": len(results.get("models", {})),
+            "models_saved": results.get("models_saved", False),
+            "num_features": results.get("num_features"),
+            "num_samples": results.get("num_samples"),
             "model_results": {
                 k: {
-                    "rmse": v.get("test_rmse"),
-                    "mae": v.get("test_mae"),
-                    "direction_accuracy": v.get("direction_accuracy"),
+                    "cv_mse": v.get("cv_mse"),
+                    "test_mse": v.get("test_mse"),
+                    "error": v.get("error"),
                 }
-                for k, v in results.get("model_results", {}).items()
+                for k, v in results.get("models", {}).items()
             },
         }
         logger.info(f"ML training {job_id} for {ticker} completed")
@@ -152,26 +178,110 @@ async def train_rl_model(
     }
 
 
+def _run_rl_training_sync(ticker: str, timesteps: int) -> dict:
+    """Sync wrapper for RL training — safe to call from executor thread."""
+    import sys
+    from pathlib import Path
+
+    # Ensure project root is on sys.path so 'scripts' package resolves
+    project_root = str(Path(__file__).resolve().parents[3])
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+
+    from scripts.train_rl_agent import main as train_rl_main
+    train_rl_main(ticker, timesteps, "2y")
+    return {"status": "completed", "timesteps": timesteps}
+
+
 async def _run_rl_training(job_id: str, ticker: str, timesteps: int):
     """Background task: run RL agent training."""
     job = _training_jobs[job_id]
     job["status"] = "running"
     job["progress"] = 10
     try:
-        from scripts.train_rl_agent import main as train_rl_main
-
         job["progress"] = 20
-        # train_rl_main is sync; run in executor to not block
         loop = asyncio.get_running_loop()
-        await loop.run_in_executor(None, train_rl_main, ticker, timesteps, "2y")
+        result = await loop.run_in_executor(None, _run_rl_training_sync, ticker, timesteps)
         job["status"] = "completed"
         job["progress"] = 100
-        job["results"] = {"status": "completed", "timesteps": timesteps}
+        job["results"] = result
         logger.info(f"RL training {job_id} for {ticker} completed")
     except Exception as e:
         job["status"] = "failed"
         job["error"] = sanitize_error_message(str(e))
         logger.error(f"RL training {job_id} failed: {e}")
+
+
+# ─── GRPO Training (PPO backup) ──────────────────────────────────
+
+
+@router.post("/rl/{ticker}/grpo")
+async def train_grpo_model(
+    ticker: str,
+    background_tasks: BackgroundTasks,
+    timesteps: int = Query(default=50000, ge=1000, le=500_000, description="GRPO training timesteps"),
+):
+    """
+    Train GRPO backup RL agent for a ticker.
+    Runs in background; poll /training/status/{job_id} for progress.
+    GRPO is simpler than PPO (no value network) and more stable on short series.
+    """
+    ticker = _validate_ticker(ticker)
+    import uuid
+
+    job_id = str(uuid.uuid4())[:8]
+    _evict_old_jobs()
+    _training_jobs[job_id] = {
+        "job_id": job_id,
+        "type": "grpo",
+        "ticker": ticker,
+        "status": "queued",
+        "progress": 0,
+        "error": None,
+    }
+
+    background_tasks.add_task(_run_grpo_training, job_id, ticker, timesteps)
+
+    return {
+        "job_id": job_id,
+        "ticker": ticker,
+        "type": "grpo",
+        "status": "queued",
+        "message": f"GRPO training for {ticker} queued. Poll /training/status/{job_id} for updates.",
+    }
+
+
+def _run_grpo_training_sync(ticker: str, timesteps: int) -> dict:
+    """Sync wrapper for GRPO training — safe to call from executor thread."""
+    import sys
+    from pathlib import Path
+
+    project_root = str(Path(__file__).resolve().parents[3])
+    if project_root not in sys.path:
+        sys.path.insert(0, project_root)
+
+    from scripts.train_grpo_agent import main as train_grpo_main
+    train_grpo_main(ticker, timesteps, "2y")
+    return {"status": "completed", "timesteps": timesteps, "algorithm": "grpo"}
+
+
+async def _run_grpo_training(job_id: str, ticker: str, timesteps: int):
+    """Background task: run GRPO agent training."""
+    job = _training_jobs[job_id]
+    job["status"] = "running"
+    job["progress"] = 10
+    try:
+        job["progress"] = 20
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(None, _run_grpo_training_sync, ticker, timesteps)
+        job["status"] = "completed"
+        job["progress"] = 100
+        job["results"] = result
+        logger.info(f"GRPO training {job_id} for {ticker} completed")
+    except Exception as e:
+        job["status"] = "failed"
+        job["error"] = sanitize_error_message(str(e))
+        logger.error(f"GRPO training {job_id} failed: {e}")
 
 
 # ─── Training Status ─────────────────────────────────────────────
@@ -348,6 +458,56 @@ async def get_ticker_weights(ticker: str):
         "weights": learner.get_weights(ticker),
         "message": "Using default weights (insufficient training data)",
     }
+
+
+# ─── Monte Carlo Simulation ──────────────────────────────────────
+
+
+@router.post("/monte-carlo/{ticker}")
+async def run_monte_carlo(
+    ticker: str,
+    forecast_days: int = Query(default=30, ge=5, le=252, description="Trading days to project forward"),
+    num_simulations: int = Query(default=1000, ge=100, le=10000, description="Number of GBM paths"),
+    history_days: int = Query(default=252, ge=60, le=1825, description="Historical days for calibration"),
+):
+    """
+    Run a Monte Carlo (GBM) price simulation for a ticker.
+    Returns percentile bands, VaR, Expected Shortfall, and sample paths.
+    No ML — pure stochastic simulation calibrated from historical returns.
+    """
+    ticker = _validate_ticker(ticker)
+    try:
+        from src.simulation.monte_carlo import MonteCarloEngine
+
+        engine = MonteCarloEngine()
+        loop = asyncio.get_running_loop()
+        result = await loop.run_in_executor(
+            None,
+            lambda: engine.run(
+                ticker=ticker,
+                forecast_days=forecast_days,
+                num_simulations=num_simulations,
+                history_days=history_days,
+            ),
+        )
+        return result.to_dict()
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=sanitize_error_message(str(e)))
+
+
+@router.get("/monte-carlo/{ticker}/latest")
+async def get_latest_monte_carlo(ticker: str):
+    """Get the most recent Monte Carlo simulation result for a ticker."""
+    ticker = _validate_ticker(ticker)
+    from src.simulation.monte_carlo import MonteCarloEngine
+
+    engine = MonteCarloEngine()
+    result = engine.get_latest_result(ticker)
+    if not result:
+        raise HTTPException(status_code=404, detail=f"No Monte Carlo results for {ticker}")
+    return result
 
 
 # ─── Accuracy Stats ──────────────────────────────────────────────

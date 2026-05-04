@@ -253,6 +253,145 @@ class PaperPortfolio(BaseModel):
             "slippage_rate": self.slippage_rate,
         }
 
+    def get_positions_detail(
+        self, current_prices: Optional[Dict[str, float]] = None
+    ) -> Dict[str, Any]:
+        """Return full open and closed position details with live P&L."""
+        prices = current_prices or {}
+        open_list = []
+        for p in self.positions:
+            if not p.is_open:
+                continue
+            cp = prices.get(p.ticker, p.entry_price)
+            pnl_pct = (cp / p.entry_price - 1) * 100
+            pnl_dollar = (cp - p.entry_price) * p.quantity
+            open_list.append({
+                "ticker": p.ticker,
+                "direction": p.direction,
+                "entry_price": round(p.entry_price, 2),
+                "entry_date": p.entry_date.isoformat(),
+                "quantity": round(p.quantity, 6),
+                "current_price": round(cp, 2),
+                "unrealized_pnl_pct": round(pnl_pct, 2),
+                "unrealized_pnl_dollar": round(pnl_dollar, 2),
+                "position_value": round(cp * p.quantity, 2),
+            })
+
+        closed_list = []
+        for p in self.closed_positions:
+            pnl_dollar = None
+            if p.exit_price is not None:
+                pnl_dollar = round((p.exit_price - p.entry_price) * p.quantity, 2)
+            closed_list.append({
+                "ticker": p.ticker,
+                "direction": p.direction,
+                "entry_price": round(p.entry_price, 2),
+                "entry_date": p.entry_date.isoformat(),
+                "exit_price": round(p.exit_price, 2) if p.exit_price is not None else None,
+                "exit_date": p.exit_date.isoformat() if p.exit_date else None,
+                "quantity": round(p.quantity, 6),
+                "pnl_pct": round(p.pnl_pct, 2) if p.pnl_pct is not None else None,
+                "pnl_dollar": pnl_dollar,
+                "exit_reason": p.exit_reason,
+            })
+
+        return {
+            "open_positions": open_list,
+            "closed_positions": closed_list,
+            "summary": self.get_summary(),
+        }
+
+    def execute_trade(
+        self, ticker: str, direction: str, quantity: float, price: float,
+    ) -> Dict[str, Any]:
+        """
+        Execute a manual paper trade with explicit share quantity and price.
+
+        Args:
+            ticker: Stock ticker
+            direction: BUY, SELL, or HOLD
+            quantity: Number of shares
+            price: Execution price per share
+
+        Returns:
+            Updated portfolio summary dict.
+
+        Raises:
+            ValueError: Insufficient cash (BUY) or no open position (SELL).
+        """
+        direction = direction.upper()
+        now = datetime.now(timezone.utc)
+
+        if direction == "HOLD":
+            return self.get_summary()
+
+        if direction == "BUY":
+            gross_cost = quantity * price
+            fees = gross_cost * (self.commission_rate + self.slippage_rate)
+            total_cost = gross_cost + fees
+
+            if total_cost > self.cash:
+                raise ValueError(
+                    f"Insufficient cash: need ${total_cost:.2f}, have ${self.cash:.2f}"
+                )
+
+            pos = Position(
+                ticker=ticker,
+                direction="LONG",
+                entry_price=price,
+                entry_date=now,
+                quantity=quantity,
+            )
+            self.positions.append(pos)
+            self.cash -= total_cost
+            self.total_fees_paid += fees
+            self.updated_at = now
+
+            logger.info(
+                f"Manual BUY {quantity} {ticker} @ ${price:.2f} "
+                f"(cost: ${gross_cost:.2f}, fees: ${fees:.2f})"
+            )
+
+        elif direction == "SELL":
+            open_pos = next(
+                (
+                    p for p in self.positions
+                    if p.ticker == ticker and p.is_open and p.direction == "LONG"
+                ),
+                None,
+            )
+            if open_pos is None:
+                raise ValueError(f"No open LONG position for {ticker} to sell")
+
+            gross_proceeds = price * open_pos.quantity
+            fees = gross_proceeds * (self.commission_rate + self.slippage_rate)
+            net_proceeds = gross_proceeds - fees
+
+            open_pos.close(price, reason="manual")
+            self.positions.remove(open_pos)
+            self.closed_positions.append(open_pos)
+
+            self.cash += net_proceeds
+            self.total_fees_paid += fees
+            self.total_trades += 1
+            if open_pos.pnl_pct and open_pos.pnl_pct > 0:
+                self.winning_trades += 1
+            self.total_pnl_pct += open_pos.pnl_pct or 0.0
+
+            current_value = self.portfolio_value
+            if current_value > self.peak_value:
+                self.peak_value = current_value
+            dd = ((self.peak_value - current_value) / max(self.peak_value, 1)) * 100
+            self.max_drawdown_pct = max(self.max_drawdown_pct, dd)
+            self.updated_at = now
+
+            logger.info(
+                f"Manual SELL {open_pos.quantity} {ticker} @ ${price:.2f} "
+                f"(P&L: {open_pos.pnl_pct:+.2f}%, fees: ${fees:.2f})"
+            )
+
+        return self.get_summary()
+
 
 class PaperPortfolioStore:
     """Thread-safe persistent store for paper portfolios."""

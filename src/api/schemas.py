@@ -43,6 +43,13 @@ class PaperTradeRequestBody(BaseModel):
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
 
 
+class ExecuteTradeRequest(BaseModel):
+    ticker: str = Field(min_length=1, max_length=10)
+    direction: str = Field(description="BUY, SELL, or HOLD")
+    quantity: float = Field(gt=0, description="Number of shares")
+    price: Optional[float] = Field(default=None, ge=0.01, description="Execution price; fetches live price if omitted")
+
+
 class DataSourceToggleBody(BaseModel):
     enabled: bool
 

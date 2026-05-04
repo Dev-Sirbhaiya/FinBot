@@ -1,38 +1,34 @@
-.env
+# Python
 .venv/
-venv/
 __pycache__/
 *.pyc
 *.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.pytest_cache/
 
-# Frontend (built separately)
+# Node / Frontend
 frontend/node_modules/
 frontend/.next/
 frontend/out/
 
-# ML models (regenerated at runtime)
+# Models (large — mounted as volume anyway)
 models/
 
-# Data artifacts
-data/predictions/
-data/reports/
-data/response_archive/
-data/simulations/
-data/stress_tests/
-data/calibration/
-logs/
-
-# IDE & OS
-.vscode/
-.idea/
-.DS_Store
-Thumbs.db
-*.swp
-
-# Git
+# IDE / OS
 .git/
 .gitignore
+.vscode/
+.idea/
+*.DS_Store
 
-# Documentation
-MAIS_Complete_Documentation.docx
-README.md
+# Logs
+*.log
+logs/
+
+# Test artifacts
+.coverage
+htmlcov/

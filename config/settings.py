@@ -155,6 +155,8 @@ class MLSettings(BaseSettings):
     transformer_num_layers: int = 6
     transformer_dropout: float = 0.1
     transformer_learning_rate: float = 0.0001
+    transformer_epochs: int = 100
+    transformer_batch_size: int = 32
 
     # XGBoost
     xgb_n_estimators: int = 500

@@ -219,9 +219,11 @@ class DecisionReportGenerator:
         from src.reports.counterfactual import generate_counterfactuals
         report.counterfactuals = generate_counterfactuals(report)
 
-        # 10. Generate charts
+        # 10. Generate charts (run in executor — kaleido uses asyncio.run() internally,
+        #     which conflicts with the running FastAPI event loop if called directly)
         from src.reports.charts import generate_all_charts
-        report.charts = generate_all_charts(report)
+        loop = asyncio.get_running_loop()
+        report.charts = await loop.run_in_executor(None, generate_all_charts, report)
 
         # 11. Finalize and store
         report.finalize()
@@ -255,23 +257,22 @@ class DecisionReportGenerator:
             prediction = await ensemble.predict(ticker)
             if prediction:
                 ml_pred = FrozenMLPrediction(
-                    ensemble_direction=prediction.get("direction", prediction.get("ensemble_direction", "FLAT")),
-                    ensemble_magnitude=prediction.get("ensemble_magnitude", prediction.get("magnitude", 0.0)),
-                    ensemble_confidence=prediction.get("ensemble_confidence", prediction.get("confidence", 0.5)),
-                    prediction_horizon_days=prediction.get("prediction_horizon_days", 5),
-                    prediction_std=prediction.get("prediction_std", 0.0),
+                    ensemble_direction=prediction.ensemble_direction.value,
+                    ensemble_magnitude=prediction.ensemble_magnitude,
+                    ensemble_confidence=prediction.ensemble_confidence,
+                    prediction_horizon_days=prediction.prediction_horizon_days,
+                    prediction_std=prediction.prediction_std,
                     model_predictions=[
                         {
-                            "name": k,
-                            "model_name": k,
-                            "direction": v.get("direction", "FLAT"),
-                            "magnitude": v.get("magnitude", 0),
-                            "confidence": v.get("confidence", 0.5),
+                            "name": m.model_name,
+                            "model_name": m.model_name,
+                            "direction": m.direction.value,
+                            "magnitude": m.magnitude,
+                            "confidence": m.confidence,
                         }
-                        for k, v in prediction.get("model_predictions", {}).items()
-                        if isinstance(v, dict)
+                        for m in prediction.model_predictions
                     ],
-                    model_weights=prediction.get("model_weights", {}),
+                    model_weights=prediction.model_weights,
                 )
         except Exception as e:
             logger.warning(f"ML prediction failed for {ticker}: {e}")
@@ -311,7 +312,8 @@ class DecisionReportGenerator:
         report.counterfactuals = generate_counterfactuals(report)
 
         from src.reports.charts import generate_all_charts
-        report.charts = generate_all_charts(report)
+        loop = asyncio.get_running_loop()
+        report.charts = await loop.run_in_executor(None, generate_all_charts, report)
 
         report.finalize()
         from src.reports.store import ReportStore
